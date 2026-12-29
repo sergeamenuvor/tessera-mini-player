@@ -6,15 +6,14 @@ namespace esphome::mini_player {
 enum Key : uint8_t { K_POWER, K_MORE, K_MUTE, K_DOWN, K_UP, K_SHUFFLE, K_PREVIOUS, K_PLAY, K_NEXT, K_REPEAT, K_SHORTCUT,
                      KEYS = K_SHORTCUT + SHORTCUTS };
 
-class PlayerTile : public tessera::Tile {
+class PlayerTile : public StationTile {
  public:
-  explicit PlayerTile(MiniPlayer *plugin) : plugin_(plugin) {}
+  using StationTile::StationTile;
 
   void create(const tessera::TileContext &c) override {
-    W_ = c.width, H_ = c.height;
+    begin(c);
     tile_ = c.tile;
     columns_ = c.columns;
-    entity_ = c.entity;
     name_given_ = c.name;
     const std::string art = c.options["artwork"] | "thumbnail";
     background_ = art == "background" && ui::pictures();
@@ -36,13 +35,13 @@ class PlayerTile : public tessera::Tile {
     key_ = std::max(ui::mm(7), ui::px(ui::large() ? 44 : 34));
     gap_ = ui::px(ui::large() ? 8 : 5);
 
-    lv_obj_t *root = c.parent;
+    lv_obj_t *root = make_ground(c);
     if (background_) {
       // The cover over the whole room of the card, and on it a shade that holds everything else, so the words read on
       // any picture.
-      cover_ = ui::picture(c.parent, tessera::Placeholder::NONE);
+      cover_ = ui::picture(root, tessera::Placeholder::NONE);
       place(cover_, {0, 0, W_, H_});
-      shade_ = ui::block(c.parent, theme::CARD);
+      shade_ = ui::block(root, theme::CARD);
       lv_obj_set_style_bg_color(shade_, lv_color_black(), 0);
       lv_obj_set_style_bg_opa(shade_, LV_OPA_TRANSP, 0);
       place(shade_, {0, 0, W_, H_});
@@ -53,6 +52,7 @@ class PlayerTile : public tessera::Tile {
       disc_icon_ = ui::label(disc_, Font::ICON, theme::INK);
       lv_obj_set_style_text_align(disc_icon_, LV_TEXT_ALIGN_CENTER, 0);
       if (!background_ && ui::pictures()) cover_ = ui::picture(root, tessera::Placeholder::NONE);
+      if (!stations_.empty() && ui::pictures()) logo_ = ui::picture(root, tessera::Placeholder::NONE);
     }
     first_ = ui::label(root, Font::TITLE, theme::INK);
     second_ = ui::label(root, Font::BODY, theme::MUTED);
@@ -66,6 +66,15 @@ class PlayerTile : public tessera::Tile {
       if (i < K_SHORTCUT) lv_obj_set_style_radius(keys_[i], LV_RADIUS_CIRCLE, 0);
       show(keys_[i], false);
     }
+    for (size_t i = 0; i < stations_.size(); ++i) {
+      StationKey k;
+      k.box = ui::block(root, theme::BUTTON);
+      ui::takes_taps(k.box);
+      k.face = ui::label(k.box, Font::BODY, theme::INK);
+      lv_obj_set_style_text_align(k.face, LV_TEXT_ALIGN_CENTER, 0);
+      ui::set_text(k.face, stations_[i].name);
+      station_keys_.push_back(k);
+    }
     for (Bar *b : {&volume_, &progress_}) {
       b->track = ui::block(root, theme::TRACK);
       b->fill = ui::block(root, theme::ACCENT);
@@ -77,13 +86,13 @@ class PlayerTile : public tessera::Tile {
   }
 
   void on_state(JsonObjectConst data) override {
-    p_.read(data);
+    read(data);
     for (int i = 0; i < SHORTCUTS; ++i)
       if (keys_[K_SHORTCUT + i] && shortcut_name_[i].empty())
         shortcut_label_[i] = data["entities"]["shortcut" + std::to_string(i + 1)]["name"] | "";
       else shortcut_label_[i] = shortcut_name_[i];
     if (cover_) {
-      const bool wanted = p_.media();
+      const bool wanted = p_.media() && !radio();   // a station shows its logo instead
       if (!wanted) covered_ = false;
       ui::set_picture(cover_, wanted ? "cover:" + entity_ : "", tessera::Fit::COVER);
       const std::string track = p_.title + "|" + p_.artist;
@@ -97,13 +106,15 @@ class PlayerTile : public tessera::Tile {
     paint();
   }
 
-  void on_picture(lv_obj_t *, tessera::PictureState state) override {
+  void on_picture(lv_obj_t *place, tessera::PictureState state) override {
+    if (place == logo_) return logo_came(state);
     covered_ = state == tessera::PictureState::SHOWN && p_.media();
     lay();
     paint();
   }
   void on_tick(uint32_t epoch) override {
     epoch_ = epoch;
+    tick();
     // Some players name the next track a moment before its cover is there.
     if (again_ && --again_ == 0) another_cover();
     paint_progress();
@@ -113,15 +124,20 @@ class PlayerTile : public tessera::Tile {
   // The keys that only wish for a value may be tapped as fast as a person likes.
   bool tap_repeats() override {
     const int k = key_at(tessera::tap_point());
-    return k == K_DOWN || k == K_UP || k == K_PLAY || k == K_SHUFFLE || k == K_REPEAT;
+    return k == K_DOWN || k == K_UP || (k == K_PLAY && !radio() && !starts_radio()) || k == K_SHUFFLE || k == K_REPEAT;
   }
 
   void on_tap() override {
     if (!p_.chosen() || p_.gone() || entity_.empty()) return;
     const tessera::Point at = tessera::tap_point();
+    for (size_t i = 0; i < station_keys_.size(); ++i)
+      if (station_keys_[i].at.holds(at, gap_ / 2, gap_ / 2)) return play(i);
     const int k = key_at(at);
     switch (k) {
-      case K_POWER: tessera::action(p_.off() ? "media_player.turn_on" : "media_player.turn_off", entity_); return;
+      case K_POWER:
+        starting_ = 0;
+        tessera::action(p_.off() ? "media_player.turn_on" : "media_player.turn_off", entity_);
+        return;
       case K_MORE: more(); return;
       case K_MUTE: tessera::wish(entity_, Wish::MUTED, p_.muted ? "0" : "1"); return;
       case K_DOWN: step(-1); return;
@@ -130,10 +146,12 @@ class PlayerTile : public tessera::Tile {
       case K_REPEAT:
         tessera::wish(entity_, Wish::REPEAT, p_.repeat == "off" ? "all" : p_.repeat == "all" ? "one" : "off");
         return;
-      case K_PREVIOUS: tessera::action("media_player.media_previous_track", entity_); return;
-      case K_NEXT: tessera::action("media_player.media_next_track", entity_); return;
+      case K_PREVIOUS: radio() ? step_station(-1) : (void) tessera::action("media_player.media_previous_track", entity_); return;
+      case K_NEXT: radio() ? step_station(1) : (void) tessera::action("media_player.media_next_track", entity_); return;
       case K_PLAY:
-        if (stops()) tessera::action("media_player.media_stop", entity_);
+        if (radio()) stop();
+        else if (starts_radio()) play(std::max(0, current_));
+        else if (stops()) tessera::action("media_player.media_stop", entity_);
         else tessera::wish(entity_, Wish::PLAYING, p_.playing() ? "0" : "1");
         return;
       default: break;
@@ -158,6 +176,25 @@ class PlayerTile : public tessera::Tile {
   }
 
  private:
+  struct StationKey {
+    lv_obj_t *box{}, *face{};
+    Box at;
+  };
+
+  // A station of the tile's plays, or was just asked for.
+  bool radio() const { return current_ >= 0 && on_air(); }
+  // Nothing plays or waits to go on: play starts the last station.
+  bool starts_radio() const { return !stations_.empty() && !p_.playing() && p_.state != "paused"; }
+  bool wants_logo() const override { return radio(); }
+  void relay() override {
+    if (cover_ && radio()) {
+      covered_ = false;
+      ui::set_picture(cover_, "", tessera::Fit::COVER);
+    }
+    lay();
+    paint();
+  }
+
   struct Bar {
     lv_obj_t *track{}, *fill{};
     Box box;
@@ -201,7 +238,11 @@ class PlayerTile : public tessera::Tile {
     const bool on = p_.chosen() && !p_.off();
     const bool want[KEYS] = {power_on_ && !p_.gone() && p_.has(p_.off() ? TURN_ON : TURN_OFF), has_more()};
     const bool vol_set = on && p_.has(VOLUME_SET) && p_.volume >= 0, vol_step = on && p_.has(VOLUME_STEP | VOLUME_SET);
-    const bool play = on && p_.has(PAUSE | PLAY | STOP), progress = progress_on_ && p_.media() && p_.duration > 0 && p_.position >= 0;
+    const bool air = radio(), many = stations_.size() > 1;
+    const bool play = on && (p_.has(PAUSE | PLAY | STOP) || air || starts_radio());
+    // On a station the keys beside play go to the station before and after it.
+    const bool back = air ? many : p_.has(PREVIOUS), next = air ? many : p_.has(NEXT);
+    const bool progress = progress_on_ && !air && p_.media() && p_.duration > 0 && p_.position >= 0;
     for (auto &b : boxes_) b = {};
     volume_.box = progress_.box = {};
     times_ = false;
@@ -212,30 +253,40 @@ class PlayerTile : public tessera::Tile {
     int floor = H_ - pad;
     const int header = std::max(key_, ui::line_height(Font::TITLE) + text_h);
     const int row = key_ + gap_;
-    int shortcuts = 0;
-    for (const auto &s : shortcut_) shortcuts += !s.empty();
     const bool bar_row = play || vol_step;
     const bool two = bar_row && floor - pad >= header + row;
-    if (shortcuts && floor - pad >= header + row * (bar_row ? 2 : 1)) {
-      const int w = (W - (shortcuts - 1) * gap_) / shortcuts;
-      int n = 0;
-      for (int i = 0; i < SHORTCUTS; ++i)
-        if (!shortcut_[i].empty()) put(K_SHORTCUT + i, pad + n++ * (w + gap_), floor - key_, w, key_);
-      floor -= row;
+    // The stations, then the shortcuts, in as many rows as fit; a station without a key is reached with the keys beside
+    // play.
+    std::vector<Box *> wide;
+    for (auto &k : station_keys_) {
+      k.at = {};
+      if (p_.chosen() && !p_.gone()) wide.push_back(&k.at);
+    }
+    for (int i = 0; i < SHORTCUTS; ++i)
+      if (!shortcut_[i].empty()) wide.push_back(&boxes_[K_SHORTCUT + i]);
+    const int count = wide.size(), spare = (floor - pad - header - (bar_row ? row : 0)) / row;
+    if (count && spare > 0) {
+      const int fit = std::clamp((W + gap_) / (ui::px(ui::large() ? 150 : 90) + gap_), 1, count);
+      const int widest = station_keys_.empty() ? count : fit, needed = (count + widest - 1) / widest;
+      const int across = spare >= needed ? (count + needed - 1) / needed : widest, rows = std::min(spare, needed);
+      const int w = (W - (across - 1) * gap_) / across, top = floor - rows * row + gap_;
+      for (int i = 0; i < std::min(count, rows * across); ++i)
+        *wide[i] = {pad + (i % across) * (w + gap_), top + (i / across) * row, w, key_};
+      floor -= rows * row;
     }
     if (two) {
       const int y = floor - key_;
       // The transport at the right, the volume in what is left of it.
       std::vector<int> t;
-      if (play && p_.has(PREVIOUS)) t.push_back(K_PREVIOUS);
+      if (play && back) t.push_back(K_PREVIOUS);
       if (play) t.push_back(K_PLAY);
-      if (play && p_.has(NEXT)) t.push_back(K_NEXT);
+      if (play && next) t.push_back(K_NEXT);
       const int bar_least = ui::px(ui::large() ? 90 : 56);
       const int mute = p_.has(VOLUME_MUTE) ? key_ + gap_ : 0;
       const int volume_least = !vol_step ? 0 : buttons_ || !vol_set ? mute + 2 * key_ + 2 * gap_ : mute + bar_least + gap_;
       auto fits = [&](int more) { return (int) (t.size() + more) * (key_ + gap_) + volume_least <= W; };
-      if (play && modes_ && p_.has(SHUFFLE) && fits(1)) t.insert(t.begin(), K_SHUFFLE);
-      if (play && modes_ && p_.has(REPEAT) && fits(1)) t.push_back(K_REPEAT);
+      if (play && !air && modes_ && p_.has(SHUFFLE) && fits(1)) t.insert(t.begin(), K_SHUFFLE);
+      if (play && !air && modes_ && p_.has(REPEAT) && fits(1)) t.push_back(K_REPEAT);
       const int tw = (int) t.size() * (key_ + gap_) - (t.empty() ? 0 : gap_);
       int x = vol_step ? pad + W - tw : pad + (W - tw) / 2;
       const int right = x - gap_ * 2;
@@ -284,11 +335,11 @@ class PlayerTile : public tessera::Tile {
     const int left = pad + (side ? side + gap_ + ui::px(4) : 0);
     if (play && !two) {
       const int least = ui::px(ui::large() ? 110 : 70);
-      const int n = 1 + (p_.has(PREVIOUS) ? 1 : 0) + (p_.has(NEXT) ? 1 : 0);
+      const int n = 1 + back + next;
       const bool all = right - n * (key_ + gap_) - left >= least;
-      if (p_.has(NEXT) && all) right -= key_, put(K_NEXT, right, ky, key_, key_), right -= gap_;
+      if (next && all) right -= key_, put(K_NEXT, right, ky, key_, key_), right -= gap_;
       if (right - key_ - gap_ - left >= least / 2) right -= key_, put(K_PLAY, right, ky, key_, key_), right -= gap_;
-      if (p_.has(PREVIOUS) && all) right -= key_, put(K_PREVIOUS, right, ky, key_, key_), right -= gap_;
+      if (back && all) right -= key_, put(K_PREVIOUS, right, ky, key_, key_), right -= gap_;
     }
     show(disc_, disc);
     if (disc) {
@@ -297,6 +348,12 @@ class PlayerTile : public tessera::Tile {
       lv_obj_set_width(disc_icon_, side);
       lv_obj_set_pos(disc_icon_, 0, (side - ui::line_height(Font::ICON)) / 2);
       if (cover_ && !background_) place(cover_, b);
+      if (logo_) {
+        // Square and with a margin: the disc under it has the round corners.
+        const int m = std::max(ui::px(4), side / 14);
+        place(logo_, {b.x + m, b.y + m, side - 2 * m, side - 2 * m});
+        lv_obj_set_style_radius(logo_, 0, 0);
+      }
     }
     const bool roomy = room >= ui::line_height(Font::HEADLINE) + ui::line_height(Font::BODY_LARGE) && ui::large();
     ui::set_font(first_, roomy ? Font::HEADLINE : Font::TITLE);
@@ -316,6 +373,14 @@ class PlayerTile : public tessera::Tile {
       lv_obj_set_size(faces_[i], boxes_[i].w - 2 * inset, ui::line_height(f) + ui::px(3));   // room for the tail of a g
       lv_obj_set_pos(faces_[i], inset, (boxes_[i].h - ui::line_height(f)) / 2);
     }
+    for (auto &k : station_keys_) {
+      show(k.box, k.at.w > 0);
+      if (!k.at.w) continue;
+      place(k.box, k.at);
+      const int inset = ui::px(6), h = ui::line_height(Font::BODY);
+      lv_obj_set_size(k.face, k.at.w - 2 * inset, h + ui::px(3));
+      lv_obj_set_pos(k.face, inset, (k.at.h - h) / 2);
+    }
     for (Bar *b : {&volume_, &progress_}) {
       show(b->track, b->box.w > 0);
       if (b->box.w > 0) place(b->track, b->box);
@@ -324,15 +389,22 @@ class PlayerTile : public tessera::Tile {
 
   // The words and the colours. Over a cover everything is white, as on the card this tile is modelled on.
   void paint() {
-    const bool over = background_ && covered_;
+    reach();
+    const bool over = background_ && covered_, dyed = radio() && dressed();
+    lv_obj_set_style_bg_opa(ground_, dyed ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    if (dyed) bg(ground_, colour_);
     if (shade_) {
       lv_obj_set_style_bg_opa(shade_, over ? LV_OPA_60 : LV_OPA_TRANSP, 0);
       ui::set_card_color(over ? tessera::CardColor::INSTRUMENT : tessera::CardColor::NONE);
     }
     const lv_color_t white = lv_color_white();
-    const lv_color_t ink = over ? white : ui::color(theme::INK), soft = over ? lv_color_make(225, 225, 225) : ui::color(theme::MUTED);
-    const lv_color_t accent = over ? white : ui::color(theme::ACCENT);
-    auto words = [](lv_obj_t *o, lv_color_t c) { lv_obj_set_style_text_color(o, c, 0); };
+    // Over a cover white, in a logo's colour black or white, whichever reads better on it.
+    const lv_color_t ink = dyed ? ink_on(colour_) : over ? white : ui::color(theme::INK);
+    const lv_color_t soft = dyed ? lv_color_mix(ink, colour_, 215) : over ? lv_color_make(225, 225, 225) : ui::color(theme::MUTED);
+    const lv_color_t accent = dyed ? ink : over ? white : ui::color(theme::ACCENT);
+    const lv_color_t on_accent = dyed ? colour_ : over ? lv_color_black() : ui::color(theme::ON_ACCENT);
+    const lv_color_t quiet = dyed ? lv_color_mix(ink, colour_, 38) : over ? white : ui::color(theme::BUTTON);
+    const lv_opa_t quiet_opa = over ? LV_OPA_20 : LV_OPA_COVER;
     auto fill = [](lv_obj_t *o, lv_color_t c, lv_opa_t opa) {
       lv_obj_set_style_bg_color(o, c, 0);
       lv_obj_set_style_bg_opa(o, opa, 0);
@@ -341,6 +413,9 @@ class PlayerTile : public tessera::Tile {
     std::string one = label(), two;
     if (!p_.chosen()) {
       one = plugin_->text("choose_player");
+    } else if (radio()) {
+      one = stations_[current_].name;
+      two = says(one);
     } else if (p_.media()) {
       two = p_.artist.empty() ? (p_.app.empty() ? p_.source : p_.app) : p_.artist;
       two = two.empty() ? one : one + " \u00B7 " + two;
@@ -358,26 +433,37 @@ class PlayerTile : public tessera::Tile {
     words(total_, soft);
 
     if (disc_) {
-      fill(disc_, over ? white : ui::color(theme::TRACK), over ? LV_OPA_20 : LV_OPA_COVER);
-      ui::set_text(disc_icon_, ui::icon(ICON_SPEAKER));
-      words(disc_icon_, p_.playing() ? accent : soft);
+      const bool logo = radio() && logo_shown_, named = radio() && !logo_shown_;
+      const Font face = named ? Font::HEADLINE : Font::ICON;
+      fill(disc_, logo ? ui::card_color() : over ? white : ui::color(theme::TRACK), over && !logo ? LV_OPA_20 : LV_OPA_COVER);
+      ui::set_font(disc_icon_, face);
+      lv_obj_set_y(disc_icon_, (lv_obj_get_style_height(disc_, LV_PART_MAIN) - ui::line_height(face)) / 2);
+      ui::set_text(disc_icon_, logo ? "" : named ? initials(stations_[current_].name)
+                               : ui::icon(stations_.empty() ? ICON_SPEAKER : ICON_RADIO));
+      words(disc_icon_, p_.playing() && !named ? accent : soft);
     }
 
     const uint32_t icons[K_SHORTCUT] = {ICON_POWER, ICON_SPEAKERS, p_.muted ? ICON_MUTED : ICON_VOLUME, ICON_DOWN, ICON_UP,
                                         ICON_SHUFFLE, ICON_PREVIOUS,
-                                        stops() ? ICON_STOP : p_.playing() ? ICON_PAUSE : ICON_PLAY, ICON_NEXT,
+                                        radio() || stops() ? ICON_STOP : p_.playing() ? ICON_PAUSE : ICON_PLAY, ICON_NEXT,
                                         p_.repeat == "one" ? ICON_REPEAT_ONE : ICON_REPEAT};
     for (int i = 0; i < KEYS; ++i) {
       if (!keys_[i] || !boxes_[i].w) continue;
-            const bool main = i == K_PLAY || (i == K_SHUFFLE && p_.shuffle) || (i == K_REPEAT && p_.repeat != "off") ;
-      fill(keys_[i], main ? accent : over ? white : ui::color(theme::BUTTON), main || !over ? LV_OPA_COVER : LV_OPA_20);
-      words(faces_[i], main ? (over ? lv_color_black() : ui::color(theme::ON_ACCENT)) : i == K_SHUFFLE || i == K_REPEAT ? soft : ink);
+      const bool main = i == K_PLAY || (i == K_SHUFFLE && p_.shuffle) || (i == K_REPEAT && p_.repeat != "off");
+      fill(keys_[i], main ? accent : quiet, main ? LV_OPA_COVER : quiet_opa);
+      words(faces_[i], main ? on_accent : i == K_SHUFFLE || i == K_REPEAT ? soft : ink);
       ui::set_text(faces_[i], i < K_SHORTCUT ? ui::icon(icons[i]) : shortcut_label_[i - K_SHORTCUT]);
+    }
+
+    for (size_t i = 0; i < station_keys_.size(); ++i) {
+      const bool lit = radio() && (int) i == current_;
+      fill(station_keys_[i].box, lit ? accent : quiet, lit ? LV_OPA_COVER : quiet_opa);
+      words(station_keys_[i].face, lit ? on_accent : ink);
     }
 
     for (Bar *b : {&volume_, &progress_}) {
       if (!b->box.w) { show(b->fill, false); continue; }
-      fill(b->track, over ? white : ui::color(theme::TRACK), over ? LV_OPA_30 : LV_OPA_COVER);
+      fill(b->track, dyed ? lv_color_mix(ink, colour_, 70) : over ? white : ui::color(theme::TRACK), over ? LV_OPA_30 : LV_OPA_COVER);
       fill(b->fill, b == &volume_ && p_.muted ? soft : accent, LV_OPA_COVER);
     }
     if (volume_.box.w) fill_to(volume_, p_.volume * 100 / max_);
@@ -400,19 +486,18 @@ class PlayerTile : public tessera::Tile {
     }
   }
 
-  MiniPlayer *plugin_;
-  Player p_;
-  std::string entity_, name_given_, shortcut_[SHORTCUTS], shortcut_name_[SHORTCUTS], shortcut_label_[SHORTCUTS],
+  std::string name_given_, shortcut_[SHORTCUTS], shortcut_name_[SHORTCUTS], shortcut_label_[SHORTCUTS],
       speaker_[SPEAKERS];
   bool background_ = false, thumb_ = true, modes_ = true, progress_on_ = true, power_on_ = true, buttons_ = false,
        speakers_ = false, covered_ = false, times_ = false;
-  int W_ = 0, H_ = 0, tile_ = -1, max_ = 100, key_ = 0, gap_ = 0;
+  int tile_ = -1, max_ = 100, key_ = 0, gap_ = 0;
   int turn_ = 0, again_ = 0, columns_ = 0;
   uint32_t epoch_ = 0;
   std::string track_;
   lv_obj_t *cover_{}, *shade_{}, *disc_{}, *disc_icon_{}, *first_{}, *second_{}, *elapsed_{}, *total_{};
   lv_obj_t *keys_[KEYS]{}, *faces_[KEYS]{};
   Box boxes_[KEYS];
+  std::vector<StationKey> station_keys_;
   Bar volume_, progress_;
 };
 

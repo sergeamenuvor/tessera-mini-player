@@ -1,6 +1,6 @@
 # A small media player on one tile, in the manner of the Mini Media Player card for Home Assistant's dashboards.
 id: mini_player
-version: 0.2.0
+version: 0.3.0
 api: "0.31"
 icon: speaker
 maintainer: sergeamenuvor
@@ -11,7 +11,7 @@ requires:
   esphome: 2026.6.2
 # Waveshare's 7-inch screens: ESP32-S3-Touch-LCD-7 and -7B, ESP32-P4-WIFI6-Touch-LCD-7 and -7B.
 boards: [waveshare7, waveshare7b, wavesharep47, wavesharep47b]
-flash_kb: 36
+flash_kb: 40
 
 permissions:
   # The stations and the address of each one's logo from the Radio Browser; the logo itself through wsrv.nl, which
@@ -47,14 +47,18 @@ tiles:
     name: tile_name
     icon: speaker
     sizes: { min: 2x1, max: 4x3 }
-    memory: 5200
-    pictures: 1
+    memory: 7000
+    pictures: 2
     domains: [media_player]
     attributes: [supported_features, media_title, media_artist, app_name, source, source_list, volume_level,
                  is_volume_muted, shuffle, repeat, media_position, media_duration, media_position_updated_at,
-                 group_members]
+                 group_members, media_content_id]
+    data: stations
     example: tile_example
     options:
+      - { id: stations, kind: choice, multiple: 8, options_from: station_search, search: true, label: stations, hint: stations_hint }
+      - { id: logo_look, kind: toggle, label: logo_look, hint: logo_look_hint, default: true }
+      - { id: logo_web, kind: toggle, label: logo_web, hint: logo_web_hint, default: true }
       - { id: artwork, kind: choice, label: artwork, default: thumbnail, choices: [{ value: thumbnail, label: art_thumbnail }, { value: background, label: art_background }, { value: none, label: art_none }] }
       - { id: volume, kind: choice, label: volume, default: bar, choices: [{ value: bar, label: volume_bar }, { value: buttons, label: volume_buttons }] }
       - { id: max_volume, kind: number, label: max_volume, hint: max_volume_hint, min: 10, max: 100, step: 5, unit: "%", default: 100 }

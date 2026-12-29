@@ -11,10 +11,12 @@ Mini Media Player card for Home Assistant's dashboards, written new for Tessera,
 1. Add the plugin to the screen in Tessera and let the screen update.
 2. For radio: add Home Assistant's **Radio Browser** integration (it is free and needs no account), place the **Radio** tile,
    choose its media player and pick up to eight stations by typing their names.
-3. For everything else: place the **Mini player** tile on a page and choose its media player.
+3. For radio and everything else on one tile: place the **Mini player** tile on a page and choose its media player.
 4. If you like, choose up to four shortcuts (a script or a scene each) and up to four speakers to group with.
 
 The screen must be allowed to perform Home Assistant actions.
+
+The **Mini player** takes the same stations, under **Stations**: they are buttons on it from 2 x 2 up.
 
 ## What it does
 
@@ -29,10 +31,12 @@ The screen must be allowed to perform Home Assistant actions.
 - To start a playlist, make a script in Home Assistant that plays it and choose that as a shortcut.
 - A source whose name is longer than 46 characters is left out of the list.
 - Text to speech is not in it.
+- Tessera keeps at most 1280 bytes of settings for a tile. Eight stations, four shortcuts and four speakers together can
+  be more than that: leave out what you do not use.
 
 ## Logos
 
-The Radio tile looks for a station's logo in three places and takes the first it finds:
+Both tiles look for a station's logo in three places and takes the first it finds:
 
 1. A picture of your own: `www/radio/` in Home Assistant's configuration folder, named after the station in small letters
    with every space or sign as one underscore. "Radio Nova" is `radio_nova.png`, "Chérie FM" is `cherie_fm.png`. Home

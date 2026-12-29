@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 - 2026-12-29
+
+- **Mini player**: up to eight radio stations as buttons. While one plays, the tile shows its logo and takes its colours,
+  and the previous and next keys go from station to station.
+
 ## 0.2.0 - 2026-12-29
 
 - New tile **Radio**: up to eight stations, and while one plays the whole tile takes the colours of its logo.
