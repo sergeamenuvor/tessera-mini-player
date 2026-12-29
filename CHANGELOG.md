@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 - 2026-12-29
+
+- **Mini player**: play starts a station on a player that says "paused" while it has nothing to go on with, such as a
+  Google Nest Hub.
+
 ## 0.3.0 - 2026-12-29
 
 - **Mini player**: up to eight radio stations as buttons. While one plays, the tile shows its logo and takes its colours,

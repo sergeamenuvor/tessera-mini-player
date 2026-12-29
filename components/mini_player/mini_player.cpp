@@ -183,8 +183,9 @@ class PlayerTile : public StationTile {
 
   // A station of the tile's plays, or was just asked for.
   bool radio() const { return current_ >= 0 && on_air(); }
-  // Nothing plays or waits to go on: play starts the last station.
-  bool starts_radio() const { return !stations_.empty() && !p_.playing() && p_.state != "paused"; }
+  // Nothing plays, and nothing with a title waits to go on (a Nest Hub says "paused" at rest too): play starts the last
+  // station.
+  bool starts_radio() const { return !stations_.empty() && !p_.playing() && !p_.media(); }
   bool wants_logo() const override { return radio(); }
   void relay() override {
     if (cover_ && radio()) {

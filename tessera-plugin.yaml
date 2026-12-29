@@ -1,6 +1,6 @@
 # A small media player on one tile, in the manner of the Mini Media Player card for Home Assistant's dashboards.
 id: mini_player
-version: 0.3.0
+version: 0.3.1
 api: "0.31"
 icon: speaker
 maintainer: sergeamenuvor
