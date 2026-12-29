@@ -1,0 +1,80 @@
+# What tools/preview.py shows: invented players and songs, a drawn cover.
+tiles:
+  - { tile: radio, name: Red, entity: media_player.radio, options: { stations: [{"value": "11111111-aaaa-4000-8000-000000000001", "label": "Rouge FM"}, {"value": "22222222-aaaa-4000-8000-000000000002", "label": "Radio Bleu"}, {"value": "33333333-aaaa-4000-8000-000000000003", "label": "Sunny 105"}, {"value": "44444444-aaaa-4000-8000-000000000004", "label": "Noir Jazz"}, {"value": "55555555-aaaa-4000-8000-000000000005", "label": "Local News"}] }, sizes: [4x3, 2x1, 4x1, 2x2] }
+  - { tile: radio, name: Blue, entity: media_player.radio2, options: { stations: [{"value": "11111111-aaaa-4000-8000-000000000001", "label": "Rouge FM"}, {"value": "22222222-aaaa-4000-8000-000000000002", "label": "Radio Bleu"}, {"value": "33333333-aaaa-4000-8000-000000000003", "label": "Sunny 105"}, {"value": "44444444-aaaa-4000-8000-000000000004", "label": "Noir Jazz"}, {"value": "55555555-aaaa-4000-8000-000000000005", "label": "Local News"}] }, sizes: [4x2] }
+  - { tile: radio, name: Yellow, entity: media_player.radio3, options: { stations: [{"value": "11111111-aaaa-4000-8000-000000000001", "label": "Rouge FM"}, {"value": "22222222-aaaa-4000-8000-000000000002", "label": "Radio Bleu"}, {"value": "33333333-aaaa-4000-8000-000000000003", "label": "Sunny 105"}, {"value": "44444444-aaaa-4000-8000-000000000004", "label": "Noir Jazz"}, {"value": "55555555-aaaa-4000-8000-000000000005", "label": "Local News"}] }, sizes: [4x2, 2x3] }
+  - { tile: radio, name: Black, entity: media_player.radio4, options: { stations: [{"value": "11111111-aaaa-4000-8000-000000000001", "label": "Rouge FM"}, {"value": "22222222-aaaa-4000-8000-000000000002", "label": "Radio Bleu"}, {"value": "33333333-aaaa-4000-8000-000000000003", "label": "Sunny 105"}, {"value": "44444444-aaaa-4000-8000-000000000004", "label": "Noir Jazz"}, {"value": "55555555-aaaa-4000-8000-000000000005", "label": "Local News"}] }, sizes: [2x2] }
+  - { tile: radio, name: No logo, entity: media_player.radio5, options: { stations: [{"value": "11111111-aaaa-4000-8000-000000000001", "label": "Rouge FM"}, {"value": "22222222-aaaa-4000-8000-000000000002", "label": "Radio Bleu"}, {"value": "33333333-aaaa-4000-8000-000000000003", "label": "Sunny 105"}, {"value": "44444444-aaaa-4000-8000-000000000004", "label": "Noir Jazz"}, {"value": "55555555-aaaa-4000-8000-000000000005", "label": "Local News"}] }, sizes: [2x1] }
+  - { tile: radio, name: Silent, entity: media_player.silent, options: { stations: [{"value": "11111111-aaaa-4000-8000-000000000001", "label": "Rouge FM"}, {"value": "22222222-aaaa-4000-8000-000000000002", "label": "Radio Bleu"}, {"value": "33333333-aaaa-4000-8000-000000000003", "label": "Sunny 105"}, {"value": "44444444-aaaa-4000-8000-000000000004", "label": "Noir Jazz"}, {"value": "55555555-aaaa-4000-8000-000000000005", "label": "Local News"}] }, sizes: [4x2, 2x1] }
+  - { tile: radio, name: No stations, entity: media_player.silent, sizes: [2x1] }
+  - tile: player
+    name: Playing
+    entity: media_player.living_room
+    options: &full { speaker1: media_player.kitchen, speaker2: media_player.bath, shortcut1: script.jazz, shortcut2: script.radio, shortcut2_name: Radio, shortcut3: scene.party, shortcut3_name: Party }
+    sizes: [4x3]
+  - tile: player
+    name: Background
+    entity: media_player.living_room
+    options: { artwork: background, speaker1: media_player.kitchen, shortcut1: script.jazz, shortcut2: scene.party }
+    sizes: [4x2]
+  - tile: player
+    name: Television
+    entity: media_player.tv
+    options: { volume: buttons }
+    sizes: [2x2]
+  - tile: player
+    name: Off
+    entity: media_player.kitchen
+    sizes: [2x1]
+  - tile: player
+    name: Gone
+    entity: media_player.bath
+    sizes: [2x1]
+  - tile: player
+    name: Not chosen
+    sizes: [2x1]
+
+answers:
+  stations: [{"stationuuid": "11111111-aaaa-4000-8000-000000000001", "name": "Rouge FM", "favicon": "https://logos.example.com/red.png", "url_resolved": "https://stream.example.com/red.mp3"}, {"stationuuid": "22222222-aaaa-4000-8000-000000000002", "name": "Radio Bleu", "favicon": "https://logos.example.com/blue.png", "url_resolved": "https://stream.example.com/blue.mp3"}, {"stationuuid": "33333333-aaaa-4000-8000-000000000003", "name": "Sunny 105", "favicon": "https://logos.example.com/yellow.png", "url_resolved": "https://stream.example.com/yellow.mp3"}, {"stationuuid": "44444444-aaaa-4000-8000-000000000004", "name": "Noir Jazz", "favicon": "https://logos.example.com/black.png", "url_resolved": "https://stream.example.com/black.mp3"}, {"stationuuid": "55555555-aaaa-4000-8000-000000000005", "name": "Local News", "favicon": "", "url_resolved": "https://stream.example.com/news.mp3"}]
+
+states:
+  media_player.radio:
+    state: playing
+    attributes: { friendly_name: Living room, supported_features: 153165, media_title: "Nova Coast - Lanterns on the Water", media_content_id: "media-source://radio_browser/11111111-aaaa-4000-8000-000000000001", volume_level: 0.4 , is_volume_muted: false }
+  media_player.radio2:
+    state: playing
+    attributes: { friendly_name: Kitchen, supported_features: 153165, media_content_id: "https://stream.example.com/blue.mp3", volume_level: 0.6, is_volume_muted: false }
+  media_player.radio3:
+    state: playing
+    attributes: { friendly_name: Bathroom, supported_features: 153165, media_content_id: "media-source://radio_browser/33333333-aaaa-4000-8000-000000000003", volume_level: 0.6, is_volume_muted: false }
+  media_player.radio4:
+    state: playing
+    attributes: { friendly_name: Office, supported_features: 153165, media_content_id: "media-source://radio_browser/44444444-aaaa-4000-8000-000000000004", volume_level: 0.6, is_volume_muted: true }
+  media_player.radio5:
+    state: playing
+    attributes: { friendly_name: Hall, supported_features: 153165, media_content_id: "https://stream.example.com/news.mp3", volume_level: 0.6, is_volume_muted: false }
+  media_player.silent:
+    state: idle
+    attributes: { friendly_name: Living room, supported_features: 153165, volume_level: 0.4, is_volume_muted: false }
+  media_player.living_room:
+    state: playing
+    attributes: { friendly_name: Living room, supported_features: 1040319, media_title: "Lanterns on the Water Tonight", media_artist: Nova Coast, app_name: Spotify, source: Radio, source_list: [Spotify, Radio, TV, Line-in, Bluetooth, Vinyl, Podcasts, Phono, AirPlay, Favourites, Jazz FM, News], volume_level: 0.42, is_volume_muted: false, shuffle: true, repeat: "off", media_position: 83, media_duration: 234, group_members: [media_player.living_room, media_player.kitchen], entity_picture: /api/media_player_proxy/media_player.living_room }
+  media_player.tv:
+    state: "on"
+    attributes: { friendly_name: Television, supported_features: 22957, source: HDMI 1, source_list: [HDMI 1, HDMI 2, Antenna], volume_level: 0.2, is_volume_muted: true }
+  media_player.kitchen:
+    state: "off"
+    attributes: { friendly_name: Kitchen, supported_features: 1040319 }
+  media_player.bath:
+    state: unavailable
+    attributes: { friendly_name: Bathroom, supported_features: 0 }
+  script.jazz: { state: "off", attributes: { friendly_name: Evening jazz } }
+  script.radio: { state: "off", attributes: { friendly_name: Radio } }
+  scene.party: { state: "2026-12-01T20:00:00+00:00", attributes: { friendly_name: Party } }
+
+pictures:
+  "/api/media_player_proxy/media_player.living_room": preview/cover.png
+  "https://wsrv.nl/?url=https%3A%2F%2Flogos.example.com%2Fred.png&w=256&h=256&fit=inside&output=png": preview/red.png
+  "https://wsrv.nl/?url=https%3A%2F%2Flogos.example.com%2Fblue.png&w=256&h=256&fit=inside&output=png": preview/blue.png
+  "https://wsrv.nl/?url=https%3A%2F%2Flogos.example.com%2Fyellow.png&w=256&h=256&fit=inside&output=png": preview/yellow.png
+  "https://wsrv.nl/?url=https%3A%2F%2Flogos.example.com%2Fblack.png&w=256&h=256&fit=inside&output=png": preview/black.png

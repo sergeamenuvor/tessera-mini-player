@@ -1,0 +1,97 @@
+# A small media player on one tile, in the manner of the Mini Media Player card for Home Assistant's dashboards.
+id: mini_player
+version: 0.2.0
+api: "0.31"
+icon: speaker
+maintainer: sergeamenuvor
+license: MIT
+stage: beta
+topics: [media]
+requires:
+  esphome: 2026.6.2
+# Waveshare's 7-inch screens: ESP32-S3-Touch-LCD-7 and -7B, ESP32-P4-WIFI6-Touch-LCD-7 and -7B.
+boards: [waveshare7, waveshare7b, wavesharep47, wavesharep47b]
+flash_kb: 36
+
+permissions:
+  # The stations and the address of each one's logo from the Radio Browser; the logo itself through wsrv.nl, which
+  # fetches a picture from any site and hands it on small, since a plugin may only reach the hosts named here.
+  network: [de1.api.radio-browser.info, wsrv.nl]
+  home_assistant_actions: [media_player.play_media, media_player.media_play_pause, media_player.media_stop, media_player.media_previous_track,
+                           media_player.media_next_track, media_player.media_seek, media_player.volume_set,
+                           media_player.volume_up, media_player.volume_down, media_player.volume_mute,
+                           media_player.shuffle_set, media_player.repeat_set, media_player.turn_on, media_player.turn_off,
+                           media_player.select_source, media_player.join, media_player.unjoin, script.turn_on,
+                           scene.turn_on]
+
+attributes: [cloud]
+privacy: https://www.radio-browser.info/faq
+
+tiles:
+  - id: radio
+    name: radio_name
+    icon: radio
+    sizes: { min: 2x1, max: 4x4 }
+    memory: 5200
+    pictures: 1
+    domains: [media_player]
+    attributes: [supported_features, media_title, media_artist, media_content_id, volume_level, is_volume_muted]
+    data: stations
+    example: radio_example
+    options:
+      - { id: stations, kind: choice, multiple: 8, options_from: station_search, search: true, label: stations, hint: stations_hint }
+      - { id: logo_look, kind: toggle, label: logo_look, hint: logo_look_hint, default: true }
+      - { id: logo_web, kind: toggle, label: logo_web, hint: logo_web_hint, default: true }
+      - { id: max_volume, kind: number, label: max_volume, hint: max_volume_hint, min: 10, max: 100, step: 5, unit: "%", default: 100 }
+  - id: player
+    name: tile_name
+    icon: speaker
+    sizes: { min: 2x1, max: 4x3 }
+    memory: 5200
+    pictures: 1
+    domains: [media_player]
+    attributes: [supported_features, media_title, media_artist, app_name, source, source_list, volume_level,
+                 is_volume_muted, shuffle, repeat, media_position, media_duration, media_position_updated_at,
+                 group_members]
+    example: tile_example
+    options:
+      - { id: artwork, kind: choice, label: artwork, default: thumbnail, choices: [{ value: thumbnail, label: art_thumbnail }, { value: background, label: art_background }, { value: none, label: art_none }] }
+      - { id: volume, kind: choice, label: volume, default: bar, choices: [{ value: bar, label: volume_bar }, { value: buttons, label: volume_buttons }] }
+      - { id: max_volume, kind: number, label: max_volume, hint: max_volume_hint, min: 10, max: 100, step: 5, unit: "%", default: 100 }
+      - { id: progress, kind: toggle, label: progress, default: true }
+      - { id: modes, kind: toggle, label: modes, default: true }
+      - { id: power, kind: toggle, label: power, default: true }
+      - { id: shortcut1, kind: entity, domains: [script, scene], label: shortcut1, group: shortcuts }
+      - { id: shortcut1_name, kind: text, label: shortcut_name, group: shortcuts }
+      - { id: shortcut2, kind: entity, domains: [script, scene], label: shortcut2, group: shortcuts }
+      - { id: shortcut2_name, kind: text, label: shortcut_name, group: shortcuts }
+      - { id: shortcut3, kind: entity, domains: [script, scene], label: shortcut3, group: shortcuts }
+      - { id: shortcut3_name, kind: text, label: shortcut_name, group: shortcuts }
+      - { id: shortcut4, kind: entity, domains: [script, scene], label: shortcut4, group: shortcuts }
+      - { id: shortcut4_name, kind: text, label: shortcut_name, group: shortcuts }
+      - { id: speaker1, kind: entity, domains: [media_player], label: speaker1, group: speakers }
+      - { id: speaker2, kind: entity, domains: [media_player], label: speaker2, group: speakers }
+      - { id: speaker3, kind: entity, domains: [media_player], label: speaker3, group: speakers }
+      - { id: speaker4, kind: entity, domains: [media_player], label: speaker4, group: speakers }
+
+cards:
+  - { id: more, name: card_name, wide: true }
+
+fetch:
+  - id: station_search
+    url: https://de1.api.radio-browser.info/json/stations/search?name={search}&limit=25&hidebroken=true&order=votes&reverse=true
+    every: 1d
+    map:
+      items: "$[*]"
+      value: stationuuid
+      label: name
+  - id: stations
+    each: stations
+    url: https://de1.api.radio-browser.info/json/stations/byuuid/{stations}
+    every: 1d
+    map:
+      items: "$[*]"
+      fields:
+        id: stationuuid
+        logo: { path: favicon, as: url }
+        stream: url_resolved
