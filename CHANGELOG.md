@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-30
+
+- Both tiles can be as large as the page.
+- Where not every station fits, a **More** button turns to the rest.
+
 ## 0.3.1 - 2026-12-29
 
 - **Mini player**: play starts a station on a player that says "paused" while it has nothing to go on with, such as a

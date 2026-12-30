@@ -25,6 +25,7 @@ class RadioTile : public StationTile {
     ui::marquee(now_);
     for (auto &k : keys_) k = make_key(root, Font::ICON_SMALL, true);
     for (size_t i = 0; i < stations_.size(); ++i) buttons_.push_back(make_key(root, Font::BODY, false));
+    make_more(root);
     track_ = ui::block(root, theme::TRACK);
     fill_ = ui::block(root, theme::ACCENT);
     for (lv_obj_t *o : {track_, fill_}) lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
@@ -47,6 +48,7 @@ class RadioTile : public StationTile {
   void on_tap() override {
     if (!p_.chosen() || p_.gone() || entity_.empty()) return;
     const tessera::Point at = tessera::tap_point();
+    if (more_tapped(at, gap_ / 2)) return;
     for (size_t i = 0; i < buttons_.size(); ++i)
       if (buttons_[i].at.holds(at, gap_ / 2, gap_ / 2)) return play(i);
     const int count = stations_.size();
@@ -92,23 +94,21 @@ class RadioTile : public StationTile {
     const bool volume = on && p_.has(VOLUME_SET) && p_.volume >= 0;
     for (auto &k : keys_) k.at = {};
     for (auto &b : buttons_) b.at = {};
+    more_.at = {};
     bar_ = {};
     int floor = H_;
     const int header = std::max(key_, ui::line_height(Font::TITLE) + ui::line_height(Font::BODY)), row = key_ + gap_;
     const int count = stations_.size();
     if (on && count) {
-      // As many rows of stations as leave room for the header and the volume; the ones without a button are reached
-      // with the keys beside play.
-      // The logo keeps a room worth looking at.
+      // As many rows of stations as leave the logo a room worth looking at; the key at the end turns to the rest.
       const int logo = std::max(header, ui::px(ui::large() ? 96 : 56));
-      const int widest = std::clamp((W_ + gap_) / (ui::px(ui::large() ? 150 : 90) + gap_), 1, count);
-      const int needed = (count + widest - 1) / widest, spare = (floor - logo - (volume ? row : 0)) / row;
-      const int across = spare >= needed ? (count + needed - 1) / needed : widest;
-      const int rows = std::clamp(spare, 0, needed);
-      const int w = (W_ - (across - 1) * gap_) / across, top = floor - rows * row + gap_;
-      for (int i = 0; i < std::min(count, rows * across); ++i)
-        buttons_[i].at = {(i % across) * (w + gap_), top + (i / across) * row, w, key_};
-      floor -= rows * row;
+      const int widest = std::clamp((W_ + gap_) / (ui::px(ui::large() ? 140 : 84) + gap_), 1, count);
+      // Where that leaves stations out, the logo gives way.
+      int spare = (floor - logo - (volume ? row : 0)) / row;
+      if (spare * widest < count) spare = (floor - header - (volume ? row : 0)) / row;
+      std::vector<Box *> wide;
+      for (auto &b : buttons_) wide.push_back(&b.at);
+      floor -= arrange(wide, 0, W_, floor, spare, widest, key_, gap_) * row;
     }
     if (volume && floor >= header + row) {
       const int y = floor - key_, h = ui::px(ui::large() ? 10 : 7);
@@ -145,6 +145,7 @@ class RadioTile : public StationTile {
     lv_obj_set_width(now_, tw), lv_obj_set_pos(now_, left, ty + h1);
     for (auto &k : keys_) lay_key(k, Font::ICON_SMALL, 0);
     for (auto &b : buttons_) lay_key(b, Font::BODY, ui::px(6));
+    lay_more(ui::px(6));
     show(track_, bar_.w > 0);
     show(fill_, bar_.w > 0);
     if (bar_.w > 0) place(track_, bar_);
@@ -196,6 +197,8 @@ class RadioTile : public StationTile {
       bg(keys_[i].box, i == PLAY ? main : quiet);
       words(keys_[i].face, i == PLAY ? on_main : ink);
     }
+    bg(more_.box, quiet);
+    words(more_.face, soft);
     for (size_t i = 0; i < buttons_.size(); ++i) {
       const bool lit = air && (int) i == current_;
       ui::set_text(buttons_[i].face, stations_[i].name);

@@ -1,6 +1,6 @@
 # A small media player on one tile, in the manner of the Mini Media Player card for Home Assistant's dashboards.
 id: mini_player
-version: 0.3.1
+version: 0.4.0
 api: "0.31"
 icon: speaker
 maintainer: sergeamenuvor
@@ -31,7 +31,7 @@ tiles:
   - id: radio
     name: radio_name
     icon: radio
-    sizes: { min: 2x1, max: 4x4 }
+    sizes: { min: 2x1, max: 9x9, full: true }
     memory: 5200
     pictures: 1
     domains: [media_player]
@@ -46,7 +46,7 @@ tiles:
   - id: player
     name: tile_name
     icon: speaker
-    sizes: { min: 2x1, max: 4x3 }
+    sizes: { min: 2x1, max: 9x9, full: true }
     memory: 7000
     pictures: 2
     domains: [media_player]

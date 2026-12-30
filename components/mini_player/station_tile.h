@@ -98,6 +98,59 @@ class StationTile : public tessera::Tile {
     ask_logo();
   }
 
+  struct MoreKey {
+    lv_obj_t *box{}, *face{};
+    Box at;
+  };
+  void make_more(lv_obj_t *root) {
+    more_.box = ui::block(root, theme::BUTTON);
+    ui::takes_taps(more_.box);
+    more_.face = ui::label(more_.box, Font::BODY, theme::INK);
+    lv_obj_set_style_text_align(more_.face, LV_TEXT_ALIGN_CENTER, 0);
+    show(more_.box, false);
+  }
+  bool more_tapped(tessera::Point at, int slack) {
+    if (!more_.at.holds(at, slack, slack)) return false;
+    ++page_;
+    relay();
+    return true;
+  }
+
+  // Gives the wide keys their places in the rows above `floor`, at most `spare` of them, and says how many rows it took.
+  // Where not all fit, the last place is the key that turns to the rest. The page with the station that plays comes up
+  // by itself when another station starts.
+  int arrange(const std::vector<Box *> &wide, int x, int W, int floor, int spare, int widest, int key, int gap) {
+    more_.at = {};
+    const int count = wide.size(), row = key + gap;
+    if (!count || spare <= 0) return 0;
+    const int needed = (count + widest - 1) / widest;
+    const int across = spare >= needed ? (count + needed - 1) / needed : widest, rows = std::min(spare, needed);
+    const int places = rows * across, w = (W - (across - 1) * gap) / across, top = floor - rows * row + gap;
+    auto cell = [&](int i) { return Box{x + (i % across) * (w + gap), top + (i / across) * row, w, key}; };
+    if (count <= places || places < 2) {
+      for (int i = 0; i < std::min(count, places); ++i) *wide[i] = cell(i);
+      return rows;
+    }
+    const int per = places - 1, pages = (count + per - 1) / per;
+    if (paged_for_ != current_) {
+      paged_for_ = current_;
+      if (current_ >= 0) page_ = current_ / per;
+    }
+    page_ %= pages;
+    for (int i = 0; i < per && page_ * per + i < count; ++i) *wide[page_ * per + i] = cell(i);
+    more_.at = cell(per);
+    ui::set_text(more_.face, std::string(plugin_->text("more")) + " " + std::to_string(page_ + 1) + "/" + std::to_string(pages));
+    return rows;
+  }
+  void lay_more(int inset) {
+    show(more_.box, more_.at.w > 0);
+    if (!more_.at.w) return;
+    place(more_.box, more_.at);
+    const int h = ui::line_height(Font::BODY);
+    lv_obj_set_size(more_.face, more_.at.w - 2 * inset, h + ui::px(3));
+    lv_obj_set_pos(more_.face, inset, (more_.at.h - h) / 2);
+  }
+
   bool on_air() const { return starting_ > 0 || p_.playing(); }
   bool dressed() const { return look_ && on_air() && coloured_ && logo_shown_; }
 
@@ -262,6 +315,8 @@ class StationTile : public tessera::Tile {
   std::vector<Station> stations_;
   lv_color_t colour_{};
   bool look_ = true, web_ = true, coloured_ = false, logo_shown_ = false;
+  MoreKey more_;
+  int page_ = 0, paged_for_ = -1;
   int W_ = 0, H_ = 0, current_ = -1, starting_ = 0, stage_ = OWN_FILE;
   lv_obj_t *room_{}, *ground_{}, *logo_{};
 };

@@ -16,7 +16,8 @@ Mini Media Player card for Home Assistant's dashboards, written new for Tessera,
 
 The screen must be allowed to perform Home Assistant actions.
 
-The **Mini player** takes the same stations, under **Stations**: they are buttons on it from 2 x 2 up.
+The **Mini player** takes the same stations, under **Stations**: they are buttons on it from 2 x 2 up. Where
+not all of them fit, **More** turns to the rest.
 
 ## What it does
 

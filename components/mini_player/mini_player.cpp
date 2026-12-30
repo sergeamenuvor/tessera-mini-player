@@ -75,6 +75,7 @@ class PlayerTile : public StationTile {
       ui::set_text(k.face, stations_[i].name);
       station_keys_.push_back(k);
     }
+    make_more(root);
     for (Bar *b : {&volume_, &progress_}) {
       b->track = ui::block(root, theme::TRACK);
       b->fill = ui::block(root, theme::ACCENT);
@@ -130,6 +131,7 @@ class PlayerTile : public StationTile {
   void on_tap() override {
     if (!p_.chosen() || p_.gone() || entity_.empty()) return;
     const tessera::Point at = tessera::tap_point();
+    if (more_tapped(at, gap_ / 2)) return;
     for (size_t i = 0; i < station_keys_.size(); ++i)
       if (station_keys_[i].at.holds(at, gap_ / 2, gap_ / 2)) return play(i);
     const int k = key_at(at);
@@ -256,8 +258,7 @@ class PlayerTile : public StationTile {
     const int row = key_ + gap_;
     const bool bar_row = play || vol_step;
     const bool two = bar_row && floor - pad >= header + row;
-    // The stations, then the shortcuts, in as many rows as fit; a station without a key is reached with the keys beside
-    // play.
+    // The stations, then the shortcuts, in as many rows as fit; the key at the end turns to the rest.
     std::vector<Box *> wide;
     for (auto &k : station_keys_) {
       k.at = {};
@@ -265,16 +266,9 @@ class PlayerTile : public StationTile {
     }
     for (int i = 0; i < SHORTCUTS; ++i)
       if (!shortcut_[i].empty()) wide.push_back(&boxes_[K_SHORTCUT + i]);
-    const int count = wide.size(), spare = (floor - pad - header - (bar_row ? row : 0)) / row;
-    if (count && spare > 0) {
-      const int fit = std::clamp((W + gap_) / (ui::px(ui::large() ? 150 : 90) + gap_), 1, count);
-      const int widest = station_keys_.empty() ? count : fit, needed = (count + widest - 1) / widest;
-      const int across = spare >= needed ? (count + needed - 1) / needed : widest, rows = std::min(spare, needed);
-      const int w = (W - (across - 1) * gap_) / across, top = floor - rows * row + gap_;
-      for (int i = 0; i < std::min(count, rows * across); ++i)
-        *wide[i] = {pad + (i % across) * (w + gap_), top + (i / across) * row, w, key_};
-      floor -= rows * row;
-    }
+    const int spare = (floor - pad - header - (bar_row ? row : 0)) / row, count = wide.size();
+    const int fit = std::clamp((W + gap_) / (ui::px(ui::large() ? 140 : 84) + gap_), 1, std::max(1, count));
+    floor -= arrange(wide, pad, W, floor, spare, station_keys_.empty() ? std::max(1, count) : fit, key_, gap_) * row;
     if (two) {
       const int y = floor - key_;
       // The transport at the right, the volume in what is left of it.
@@ -374,6 +368,7 @@ class PlayerTile : public StationTile {
       lv_obj_set_size(faces_[i], boxes_[i].w - 2 * inset, ui::line_height(f) + ui::px(3));   // room for the tail of a g
       lv_obj_set_pos(faces_[i], inset, (boxes_[i].h - ui::line_height(f)) / 2);
     }
+    lay_more(ui::px(6));
     for (auto &k : station_keys_) {
       show(k.box, k.at.w > 0);
       if (!k.at.w) continue;
@@ -456,6 +451,8 @@ class PlayerTile : public StationTile {
       ui::set_text(faces_[i], i < K_SHORTCUT ? ui::icon(icons[i]) : shortcut_label_[i - K_SHORTCUT]);
     }
 
+    fill(more_.box, quiet, quiet_opa);
+    words(more_.face, soft);
     for (size_t i = 0; i < station_keys_.size(); ++i) {
       const bool lit = radio() && (int) i == current_;
       fill(station_keys_[i].box, lit ? accent : quiet, lit ? LV_OPA_COVER : quiet_opa);
