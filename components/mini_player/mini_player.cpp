@@ -57,6 +57,7 @@ class PlayerTile : public StationTile {
     first_ = ui::label(root, Font::TITLE, theme::INK);
     second_ = ui::label(root, Font::BODY, theme::MUTED);
     ui::marquee(first_);
+    ui::marquee(second_);
     for (int i = 0; i < KEYS; ++i) {
       if (i >= K_SHORTCUT && shortcut_[i - K_SHORTCUT].empty()) continue;
       keys_[i] = ui::block(root, theme::BUTTON);
@@ -72,7 +73,7 @@ class PlayerTile : public StationTile {
       ui::takes_taps(k.box);
       k.face = ui::label(k.box, Font::BODY, theme::INK);
       lv_obj_set_style_text_align(k.face, LV_TEXT_ALIGN_CENTER, 0);
-      ui::set_text(k.face, stations_[i].name);
+      ui::set_text(k.face, roomy::plain(stations_[i].name));
       station_keys_.push_back(k);
     }
     make_more(root);
@@ -255,7 +256,7 @@ class PlayerTile : public StationTile {
     // The rows from the bottom up: shortcuts, the keys, the progress; what is left on top is the header's.
     int floor = H_ - pad;
     const int header = std::max(key_, ui::line_height(Font::TITLE) + text_h);
-    const int row = key_ + gap_;
+    int gap = gap_, row = key_ + gap;
     const bool bar_row = play || vol_step;
     const bool two = bar_row && floor - pad >= header + row;
     // The stations, then the shortcuts, in as many rows as fit; the key at the end turns to the rest.
@@ -266,9 +267,11 @@ class PlayerTile : public StationTile {
     }
     for (int i = 0; i < SHORTCUTS; ++i)
       if (!shortcut_[i].empty()) wide.push_back(&boxes_[K_SHORTCUT + i]);
-    const int spare = (floor - pad - header - (bar_row ? row : 0)) / row, count = wide.size();
+    int spare = (floor - pad - header - (bar_row ? row : 0)) / row;
+    const int count = wide.size();
     const int fit = std::clamp((W + gap_) / (ui::px(ui::large() ? 140 : 84) + gap_), 1, std::max(1, count));
-    floor -= arrange(wide, pad, W, floor, spare, station_keys_.empty() ? std::max(1, count) : fit, key_, gap_) * row;
+    if (!station_keys_.empty() && spare * fit < count) closer(floor - pad - header, bar_row, key_, spare, gap), row = key_ + gap;
+    floor -= arrange(wide, pad, W, floor, spare, station_keys_.empty() ? std::max(1, count) : fit, key_, gap) * row;
     if (two) {
       const int y = floor - key_;
       // The transport at the right, the volume in what is left of it.
@@ -356,7 +359,7 @@ class PlayerTile : public StationTile {
     const int h1 = ui::line_height(roomy ? Font::HEADLINE : Font::TITLE), h2 = ui::line_height(roomy ? Font::BODY_LARGE : Font::BODY);
     const int ty = pad + (room - h1 - h2) / 2, tw = std::max(1, right - left);
     lv_obj_set_width(first_, tw), lv_obj_set_pos(first_, left, ty);
-    lv_obj_set_width(second_, tw), lv_obj_set_pos(second_, left, ty + h1);
+    lv_obj_set_size(second_, tw, h2 + ui::px(3)), lv_obj_set_pos(second_, left, ty + h1);   // room for the tail of a g
 
     for (int i = 0; i < KEYS; ++i) {
       if (!keys_[i]) continue;
@@ -410,7 +413,7 @@ class PlayerTile : public StationTile {
     if (!p_.chosen()) {
       one = plugin_->text("choose_player");
     } else if (radio()) {
-      one = stations_[current_].name;
+      one = roomy::plain(stations_[current_].name);
       two = says(one);
     } else if (p_.media()) {
       two = p_.artist.empty() ? (p_.app.empty() ? p_.source : p_.app) : p_.artist;
@@ -434,7 +437,7 @@ class PlayerTile : public StationTile {
       fill(disc_, logo ? ui::card_color() : over ? white : ui::color(theme::TRACK), over && !logo ? LV_OPA_20 : LV_OPA_COVER);
       ui::set_font(disc_icon_, face);
       lv_obj_set_y(disc_icon_, (lv_obj_get_style_height(disc_, LV_PART_MAIN) - ui::line_height(face)) / 2);
-      ui::set_text(disc_icon_, logo ? "" : named ? initials(stations_[current_].name)
+      ui::set_text(disc_icon_, logo ? "" : named ? initials(roomy::plain(stations_[current_].name))
                                : ui::icon(stations_.empty() ? ICON_SPEAKER : ICON_RADIO));
       words(disc_icon_, p_.playing() && !named ? accent : soft);
     }
@@ -495,7 +498,7 @@ class PlayerTile : public StationTile {
   lv_obj_t *cover_{}, *shade_{}, *disc_{}, *disc_icon_{}, *first_{}, *second_{}, *elapsed_{}, *total_{};
   lv_obj_t *keys_[KEYS]{}, *faces_[KEYS]{};
   Box boxes_[KEYS];
-  std::vector<StationKey> station_keys_;
+  tessera::List<StationKey> station_keys_;
   Bar volume_, progress_;
 };
 
@@ -645,6 +648,44 @@ class MoreCard : public tessera::Card {
   lv_obj_t *parent_{}, *heads_[2]{}, *lists_[2]{};
   int W_ = 0, H_ = 0, row_h_ = 0, gap_ = 0, head_ = 0;
 };
+
+// How long an answer may take, and how long a question that failed rests, in milliseconds.
+constexpr uint32_t ANSWER_WITHIN = 10000, ASK_AGAIN_AFTER = 60000;
+
+const tessera::Text *MiniPlayer::logo_of(const tessera::Text &station) {
+  auto at = std::find_if(logos_.begin(), logos_.end(), [&](const Logo &l) { return l.station == station; });
+  if (at == logos_.end()) {
+    Logo fresh;
+    fresh.station = station;
+    at = logos_.insert(logos_.end(), fresh);
+  }
+  Logo &l = *at;
+  const uint32_t now = millis();
+  if (l.known) return &l.address;
+  if (l.asked && now - l.at < ANSWER_WITHIN) return nullptr;
+  if (l.asked) l.asked = 0, l.failed = true, l.at = now;
+  if (l.failed && now - l.at < ASK_AGAIN_AFTER) return &l.address;   // without one for now: the tile looks elsewhere
+  JsonDocument request;
+  request["ask"] = "fetch:station_logo";
+  request["data"]["station"] = station.c_str();
+  l.asked = tessera::send(this, request.as<JsonObjectConst>());      // 0 while the app is away: asked again next time
+  l.at = now;
+  l.failed = false;
+  return nullptr;
+}
+
+void MiniPlayer::on_message(JsonObjectConst message) {
+  const uint32_t re = message["re"] | 0u;
+  for (Logo &l : logos_) {
+    if (!re || l.asked != re) continue;
+    l.asked = 0;
+    l.at = millis();
+    l.known = message["ok"] | false;
+    l.failed = !l.known;
+    if (l.known) l.address = message["result"]["items"][0]["logo"] | "";
+    return;
+  }
+}
 
 void MiniPlayer::setup() {
   add_tile("player", [this]() { return new PlayerTile(this); });

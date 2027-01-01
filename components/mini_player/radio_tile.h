@@ -97,7 +97,8 @@ class RadioTile : public StationTile {
     more_.at = {};
     bar_ = {};
     int floor = H_;
-    const int header = std::max(key_, ui::line_height(Font::TITLE) + ui::line_height(Font::BODY)), row = key_ + gap_;
+    const int header = std::max(key_, ui::line_height(Font::TITLE) + ui::line_height(Font::BODY));
+    int gap = gap_, row = key_ + gap;
     const int count = stations_.size();
     if (on && count) {
       // As many rows of stations as leave the logo a room worth looking at; the key at the end turns to the rest.
@@ -106,9 +107,10 @@ class RadioTile : public StationTile {
       // Where that leaves stations out, the logo gives way.
       int spare = (floor - logo - (volume ? row : 0)) / row;
       if (spare * widest < count) spare = (floor - header - (volume ? row : 0)) / row;
+      if (spare * widest < count) closer(floor - header, volume, key_, spare, gap), row = key_ + gap;
       std::vector<Box *> wide;
       for (auto &b : buttons_) wide.push_back(&b.at);
-      floor -= arrange(wide, 0, W_, floor, spare, widest, key_, gap_) * row;
+      floor -= arrange(wide, 0, W_, floor, spare, widest, key_, gap) * row;
     }
     if (volume && floor >= header + row) {
       const int y = floor - key_, h = ui::px(ui::large() ? 10 : 7);
@@ -131,7 +133,7 @@ class RadioTile : public StationTile {
     int right = W_;
     const int left = side + gap_ + ui::px(6), ky = (floor - key_) / 2;
     if (on && any) {
-      const bool three = count > 1 && right - 3 * row - left >= ui::px(ui::large() ? 110 : 70);
+      const bool three = count > 1 && right - 3 * (key_ + gap_) - left >= ui::px(ui::large() ? 110 : 70);
       if (three) right -= key_, keys_[ON].at = {right, ky, key_, key_}, right -= gap_;
       right -= key_, keys_[PLAY].at = {right, ky, key_, key_}, right -= gap_;
       if (three) right -= key_, keys_[BACK].at = {right, ky, key_, key_}, right -= gap_;
@@ -142,7 +144,7 @@ class RadioTile : public StationTile {
     const int h1 = ui::line_height(roomy ? Font::HEADLINE : Font::TITLE), h2 = ui::line_height(roomy ? Font::BODY_LARGE : Font::BODY);
     const int tw = std::max(1, right - left), ty = (floor - h1 - h2) / 2;
     lv_obj_set_width(name_, tw), lv_obj_set_pos(name_, left, ty);
-    lv_obj_set_width(now_, tw), lv_obj_set_pos(now_, left, ty + h1);
+    lv_obj_set_size(now_, tw, h2 + ui::px(3)), lv_obj_set_pos(now_, left, ty + h1);   // room for the tail of a g
     for (auto &k : keys_) lay_key(k, Font::ICON_SMALL, 0);
     for (auto &b : buttons_) lay_key(b, Font::BODY, ui::px(6));
     lay_more(ui::px(6));
@@ -177,7 +179,7 @@ class RadioTile : public StationTile {
     else if (p_.gone()) one = p_.name, two = plugin_->text("unavailable");
     else if (stations_.empty()) one = plugin_->text("choose_stations"), two = p_.name;
     else {
-      one = current_ >= 0 ? stations_[current_].name : air && !p_.title.empty() ? p_.title : p_.name;
+      one = current_ >= 0 ? roomy::plain(stations_[current_].name) : air && !p_.title.empty() ? p_.title : p_.name;
       two = air ? says(one) : plugin_->text("stopped");
     }
     ui::set_text(name_, one);
@@ -188,7 +190,7 @@ class RadioTile : public StationTile {
     const bool named = current_ >= 0 && !logo_shown_;
     ui::set_font(initials_, named ? Font::HEADLINE : Font::ICON);
     lv_obj_set_y(initials_, (plate_at_.h - ui::line_height(named ? Font::HEADLINE : Font::ICON)) / 2);
-    ui::set_text(initials_, logo_shown_ ? "" : named ? initials(stations_[current_].name) : ui::icon(ICON_RADIO));
+    ui::set_text(initials_, logo_shown_ ? "" : named ? initials(roomy::plain(stations_[current_].name)) : ui::icon(ICON_RADIO));
     words(initials_, dressed ? ink : ui::color(theme::MUTED));
 
     const uint32_t icons[KEY_COUNT] = {ICON_PREVIOUS, air ? ICON_STOP : ICON_PLAY, ICON_NEXT, p_.muted ? ICON_MUTED : ICON_VOLUME};
@@ -201,7 +203,7 @@ class RadioTile : public StationTile {
     words(more_.face, soft);
     for (size_t i = 0; i < buttons_.size(); ++i) {
       const bool lit = air && (int) i == current_;
-      ui::set_text(buttons_[i].face, stations_[i].name);
+      ui::set_text(buttons_[i].face, roomy::plain(stations_[i].name));
       bg(buttons_[i].box, lit ? main : quiet);
       words(buttons_[i].face, lit ? on_main : ink);
     }
@@ -214,7 +216,7 @@ class RadioTile : public StationTile {
     }
   }
 
-  std::vector<KeyPart> buttons_;
+  tessera::List<KeyPart> buttons_;
   KeyPart keys_[KEY_COUNT];
   Box bar_, plate_at_;
   int max_ = 100, key_ = 0, gap_ = 0;

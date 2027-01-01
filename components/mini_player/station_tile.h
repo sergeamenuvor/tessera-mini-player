@@ -5,11 +5,11 @@
 
 namespace esphome::mini_player {
 
-constexpr int STATIONS = 8;
+constexpr int STATIONS = 16;   // the most Tessera keeps in one list
 constexpr uint32_t ICON_RADIO = 0xF0439;
 
 struct Station {
-  std::string id, name, web, stream;   // the Radio Browser's id, the name, the address of its logo, where it streams
+  tessera::Text id, name, stream;   // the Radio Browser's id, the name, where it streams
 };
 
 // "Chérie FM" -> "cherie_fm": the name of a logo of one's own in Home Assistant's www/radio folder.
@@ -58,8 +58,8 @@ class StationTile : public tessera::Tile {
     web_ = c.options["logo_web"] | true;
     for (JsonVariantConst pick : c.options["stations"].as<JsonArrayConst>()) {
       if (stations_.size() == STATIONS) break;
-      const std::string id = pick["value"] | "";
-      if (!id.empty()) stations_.push_back({id, pick["label"] | "", "", ""});
+      const char *id = pick["value"] | "";
+      if (*id) stations_.push_back({id, pick["label"] | "", ""});
     }
   }
 
@@ -90,9 +90,9 @@ class StationTile : public tessera::Tile {
   void read(JsonObjectConst data) {
     p_.read(data);
     for (JsonObjectConst item : data["items"].as<JsonArrayConst>()) {
-      const std::string id = item["id"] | "";
+      const char *id = item["id"] | "";
       for (auto &s : stations_)
-        if (s.id == id) s.web = item["logo"] | "", s.stream = item["stream"] | "";
+        if (s.id == id) s.stream = item["stream"] | "";
     }
     follow(data["attributes"]["media_content_id"] | "");
     ask_logo();
@@ -114,6 +114,13 @@ class StationTile : public tessera::Tile {
     ++page_;
     relay();
     return true;
+  }
+
+  // Where not every wide key fits in `spare` rows: rows that stand closer together, if that leaves room for more of them.
+  // `room` is what the rows have, `others` the rows beside them that keep the same step.
+  static void closer(int room, int others, int key, int &spare, int &gap) {
+    const int close = std::max(ui::px(3), gap / 2), more = room / (key + close) - others;
+    if (more > std::max(spare, 0)) spare = more, gap = close;
   }
 
   // Gives the wide keys their places in the rows above `floor`, at most `spare` of them, and says how many rows it took.
@@ -156,6 +163,7 @@ class StationTile : public tessera::Tile {
 
   void tick() {
     reach();
+    if (waiting_) ask_logo();
     if (starting_ && --starting_ == 0) {
       ask_logo();
       relay();
@@ -182,7 +190,7 @@ class StationTile : public tessera::Tile {
   void play(int i) {
     if (i < 0 || i >= (int) stations_.size()) return;
     JsonDocument d;
-    d["media_content_id"] = "media-source://radio_browser/" + stations_[i].id;
+    d["media_content_id"] = "media-source://radio_browser/" + roomy::plain(stations_[i].id);
     d["media_content_type"] = "music";
     if (!tessera::action("media_player.play_media", entity_, d)) return;
     choose(i);
@@ -198,6 +206,8 @@ class StationTile : public tessera::Tile {
     current_ = i;
     stage_ = OWN_FILE;
     logo_shown_ = false;
+    // Asked for at once, so the address is here by the time there turns out to be no picture of one's own.
+    if (i >= 0 && web_ && logo_) plugin_->logo_of(stations_[i].id);
   }
 
   // Which station plays: the one tapped here, for as long as the player goes on with what that tap started; else the
@@ -224,22 +234,29 @@ class StationTile : public tessera::Tile {
     constexpr size_t CUT = 44;
     for (size_t i = 0; i < stations_.size(); ++i) {
       const Station &s = stations_[i];
-      const std::string source = "media-source://radio_browser/" + s.id;
+      const std::string source = "media-source://radio_browser/" + roomy::plain(s.id);
       if (!content_.empty() && content_.compare(0, CUT, source.substr(0, CUT)) == 0 && content_.size() >= CUT) return i;
-      if (!content_.empty() && !s.stream.empty() && content_.substr(0, CUT) == s.stream.substr(0, CUT)) return i;
-      if (!s.name.empty() && (p_.title == s.name || p_.artist == s.name)) return i;
+      if (!content_.empty() && !s.stream.empty() && roomy::same(content_.substr(0, CUT), s.stream.substr(0, CUT))) return i;
+      if (!s.name.empty() && (roomy::same(p_.title, s.name) || roomy::same(p_.artist, s.name))) return i;
     }
     return -1;
   }
 
   std::string logo_address() {
+    waiting_ = false;
     for (; stage_ < NOWHERE; ++stage_) {
       if (stage_ == OWN_FILE && current_ >= 0) {
-        const std::string file = file_name(stations_[current_].name);
+        const std::string file = file_name(roomy::plain(stations_[current_].name));
         if (!file.empty()) return "/local/radio/" + file + ".png";
       }
-      if (stage_ == WEB && web_ && current_ >= 0 && !stations_[current_].web.empty())
-        return "https://wsrv.nl/?url=" + url_encoded(stations_[current_].web) + "&w=256&h=256&fit=inside&output=png";
+      if (stage_ == WEB && web_ && current_ >= 0) {
+        const tessera::Text *web = plugin_->logo_of(stations_[current_].id);
+        if (!web) {
+          waiting_ = true;
+          return "";
+        }
+        if (!web->empty()) return "https://wsrv.nl/?url=" + url_encoded(roomy::plain(*web)) + "&w=256&h=256&fit=inside&output=png";
+      }
       if (stage_ == PLAYER && p_.playing()) return "cover:" + entity_;
     }
     return "";
@@ -248,13 +265,14 @@ class StationTile : public tessera::Tile {
   void ask_logo() {
     if (!logo_) return;
     if (!wants_logo()) {
+      waiting_ = false;
       know_.clear();
       logo_shown_ = false;
       ui::set_picture(logo_, "", tessera::Fit::CONTAIN);
       return;
     }
-    // Nothing found while the player was silent, or before the list of logos was here: look again now there may be one.
-    const std::string know = std::to_string(current_) + (p_.playing() ? "p" : "s") + (current_ >= 0 ? stations_[current_].web : "");
+    // Nothing found while the player was silent: look again now there may be one.
+    const std::string know = std::to_string(current_) + (p_.playing() ? "p" : "s");
     if (know != know_) {
       if (stage_ >= PLAYER || know_.empty()) stage_ = OWN_FILE;
       know_ = know;
@@ -312,9 +330,10 @@ class StationTile : public tessera::Tile {
   MiniPlayer *plugin_;
   Player p_;
   std::string entity_, content_, before_, bound_, know_;
-  std::vector<Station> stations_;
+  tessera::List<Station> stations_;
   lv_color_t colour_{};
   bool look_ = true, web_ = true, coloured_ = false, logo_shown_ = false;
+  bool waiting_ = false;   // for the address of the logo of the station that plays
   MoreKey more_;
   int page_ = 0, paged_for_ = -1;
   int W_ = 0, H_ = 0, current_ = -1, starting_ = 0, stage_ = OWN_FILE;

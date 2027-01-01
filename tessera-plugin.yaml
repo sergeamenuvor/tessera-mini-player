@@ -1,6 +1,6 @@
 # A small media player on one tile, in the manner of the Mini Media Player card for Home Assistant's dashboards.
 id: mini_player
-version: 0.4.0
+version: 0.5.0
 api: "0.31"
 icon: speaker
 maintainer: sergeamenuvor
@@ -39,7 +39,7 @@ tiles:
     data: stations
     example: radio_example
     options:
-      - { id: stations, kind: choice, multiple: 8, options_from: station_search, search: true, label: stations, hint: stations_hint }
+      - { id: stations, kind: choice, multiple: 16, options_from: station_search, search: true, label: stations, hint: stations_hint }
       - { id: logo_look, kind: toggle, label: logo_look, hint: logo_look_hint, default: true }
       - { id: logo_web, kind: toggle, label: logo_web, hint: logo_web_hint, default: true }
       - { id: max_volume, kind: number, label: max_volume, hint: max_volume_hint, min: 10, max: 100, step: 5, unit: "%", default: 100 }
@@ -56,7 +56,7 @@ tiles:
     data: stations
     example: tile_example
     options:
-      - { id: stations, kind: choice, multiple: 8, options_from: station_search, search: true, label: stations, hint: stations_hint }
+      - { id: stations, kind: choice, multiple: 16, options_from: station_search, search: true, label: stations, hint: stations_hint }
       - { id: logo_look, kind: toggle, label: logo_look, hint: logo_look_hint, default: true }
       - { id: logo_web, kind: toggle, label: logo_web, hint: logo_web_hint, default: true }
       - { id: artwork, kind: choice, label: artwork, default: thumbnail, choices: [{ value: thumbnail, label: art_thumbnail }, { value: background, label: art_background }, { value: none, label: art_none }] }
@@ -97,5 +97,14 @@ fetch:
       items: "$[*]"
       fields:
         id: stationuuid
-        logo: { path: favicon, as: url }
         stream: url_resolved
+  # The address of a logo only for the station that plays: with sixteen of them the list would not fit in a tile's message.
+  - id: station_logo
+    asked: [station]
+    url: https://de1.api.radio-browser.info/json/stations/byuuid/{station}
+    every: 1d
+    map:
+      items: "$[*]"
+      limit: 1
+      fields:
+        logo: { path: favicon, as: url }

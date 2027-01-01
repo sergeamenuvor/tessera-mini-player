@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2027-01-01
+
+- Both tiles take up to sixteen stations. On a small tile their rows stand closer together where that makes room for one more.
+- The address of a logo is asked for when its station plays, no longer for every station at once.
+- **Mini player**: a second line that is too long runs by instead of ending in dots.
+
 ## 0.4.0 - 2026-12-30
 
 - Both tiles can be as large as the page.

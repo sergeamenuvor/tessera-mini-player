@@ -51,7 +51,7 @@
     "radio_name": "Radio",
     "radio_example": "A station that plays, in the colours of its logo",
     "stations": "Stations",
-    "stations_hint": "Type a name and pick it from the Radio Browser's list. Home Assistant's Radio Browser integration plays them.",
+    "stations_hint": "Up to 16. Type a name and pick it from the Radio Browser's list. Home Assistant's Radio Browser integration plays them.",
     "logo_look": "Colours of the logo",
     "logo_look_hint": "While a station plays, the whole tile takes the colour of its logo.",
     "logo_web": "Find logos on the internet",
